@@ -62,6 +62,39 @@ let tip = try await connection.client.sync.readTip(Utxorpc_V1beta_Sync_ReadTipRe
 await connection.close()
 ```
 
+``UTxORPCConnection/close()`` lets calls in flight finish. Calls that are still waiting for a
+connection get 5 seconds, then fail.
+
+### Time limits and quiet connections
+
+Calls have no time limit unless you set one, so a server that accepts a call and never answers
+keeps it waiting:
+
+```swift
+var options = CallOptions.defaults
+options.timeout = .seconds(30)
+let tip = try await client.sync.readTip(Utxorpc_V1beta_Sync_ReadTipRequest(), options: options)
+```
+
+When the timeout of a `SubmitTx` expires, or its connection fails, the server may still have
+accepted the transaction. Look it up on chain before you submit another one.
+
+A connection can also go silent without closing, for example behind a relay that lost its other
+end. The client asks a quiet connection for a sign of life at
+``UTxORPCEndpoint/keepaliveInterval``, a little over 5 minutes by default, and closes it when no
+answer comes. Its calls fail, and later calls open a new connection. A call made just as that
+happens can fail too, so be ready to repeat it.
+
+### Calls that share a connection
+
+All calls of a ``UTxORPCConnection`` depend on the one HTTP/2 connection. A protocol error or an
+oversized answer header closes it, with every call and stream open on it. The client accepts
+256 KiB of headers, which includes the text of a failed call, in at most 5 continuation frames;
+a server that splits a long text into more, smaller frames still ends the connection. To keep a
+long-lived `FollowTip` apart from calls whose errors can be long, such as `SubmitTx` and
+`EvalTx`, give those calls a connection of their own with
+``withUTxORPCClient(endpoint:isolation:_:)``.
+
 ### Building requests
 
 The generated messages are value types with a `with` builder:

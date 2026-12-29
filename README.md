@@ -54,6 +54,10 @@ let tip = try await connection.client.sync.readTip(Utxorpc_V1beta_Sync_ReadTipRe
 await connection.close()
 ```
 
+Calls have no time limit of their own; set `CallOptions.timeout` on those that
+must not wait. The client's documentation covers shared connections, silent
+servers and deeply nested data.
+
 Dolos (and so Demeter) and cardano-node differ on the wire in ways a consumer must handle:
 `Genesis.slot_length` is whole seconds from Dolos but milliseconds from the node, and Dolos leaves the
 tip's `height` at 0.
@@ -78,9 +82,10 @@ try await withUTxORPCClient(endpoint: endpoint) { client in
 ```
 
 The transport sends each call to the matching `utxorpc.v1alpha` service. The
-v1alpha messages use the same field numbers and types as v1beta, so they decode
-unchanged, with two gaps in parsed blocks and transactions: v1alpha mint
-quantities read as 0, and v1alpha redeemers are not in `WitnessSet.redeemers`.
+v1alpha messages share almost all of v1beta's field numbers and types, so they
+decode unchanged, with three gaps in parsed blocks and transactions: v1alpha mint
+quantities read as 0, v1alpha redeemers are not in `WitnessSet.redeemers`, and a
+v1alpha governance info action reads as no action.
 Native CBOR is unaffected. For exact v1alpha fields, use the clients in
 `UTxORPCV1Alpha` directly.
 

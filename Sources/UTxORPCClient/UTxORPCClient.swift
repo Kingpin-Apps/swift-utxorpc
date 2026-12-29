@@ -36,16 +36,22 @@ public struct UTxORPCClient<Transport: ClientTransport>: Sendable {
 }
 
 /// Connects to `endpoint`, runs `body`, then shuts the connection down.
+///
+/// When `body` returns, calls it left in flight may finish; when it throws, they
+/// are ended.
 public func withUTxORPCClient<Result: Sendable>(
     endpoint: UTxORPCEndpoint,
     isolation: isolated (any Actor)? = #isolation,
     _ body: (UTxORPCClient<UTxORPCTransport<HTTP2ClientTransport.Posix>>) async throws -> Result
 ) async throws -> Result {
-    try await withGRPCClient(
-        transport: endpoint.makeTransport(),
-        interceptors: endpoint.interceptors,
-        isolation: isolation
-    ) { client in
-        try await body(UTxORPCClient(wrapping: client))
+    let connection = try UTxORPCConnection(endpoint: endpoint)
+    do {
+        let result = try await body(connection.client)
+        await connection.close()
+        return result
+    } catch {
+        connection.cancel()
+        await connection.close()
+        throw error
     }
 }

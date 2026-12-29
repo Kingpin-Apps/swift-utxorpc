@@ -8,6 +8,27 @@ Servers implement different parts of the specification, and the specification le
 units open. A call a server lacks throws `RPCError` with code `.unimplemented`, so a client
 can fall back to another source.
 
+### Deeply nested data
+
+Anybody can put a deeply nested datum on chain. Messages are read up to 100 levels deep, and a
+datum of 48 nested lists or constructors passes that in a page of UTxOs (47 in a `FollowTip`
+block). The whole answer is then an error, `BinaryDecodingError.messageDepthLimit` as the cause
+of an `RPCError`, and asking again gives the same error.
+
+Requests take a field mask, which can leave the parsed data out. If you read the CBOR anyway,
+ask for only that. How paths are written depends on the server, so check that yours honors the
+mask:
+
+```swift
+let page = try await client.query.searchUtxos(.with {
+    $0.predicate.match.cardano.address.exactAddress = addressBytes
+    $0.fieldMask.paths = ["native_bytes", "txo_ref"]
+})
+```
+
+Don't raise the limit with a deserializer of your own: decoding is recursive, and a deep message
+can overflow the stack and end the process.
+
 ### cardano-node
 
 cardano-node serves a live view of its ledger. It is not a chain index, so it never answers
@@ -47,11 +68,12 @@ let endpoint = try UTxORPCEndpoint(
 ```
 
 ``UTxORPCTransport`` sends each call to the matching `utxorpc.v1alpha` service. The v1alpha
-messages use the same field numbers and types as v1beta, so they decode unchanged, with two
-gaps in parsed blocks and transactions:
+messages share almost all of v1beta's field numbers and types, so they decode unchanged, with
+three gaps in parsed blocks and transactions:
 
 - v1alpha mint quantities read as 0.
 - v1alpha redeemers are not in `WitnessSet.redeemers`.
+- A v1alpha governance info action reads as a `GovernanceAction` whose `governanceAction` is `nil`.
 
 Native CBOR (`nativeBytes`) is unaffected. For the exact v1alpha fields, use the clients in
 `UTxORPCV1Alpha` directly.
