@@ -81,3 +81,17 @@ let package = Package(
         ),
     ]
 )
+
+// swift-log 1.17 and swift-crypto 5 need Swift 6.2.3, but their manifests admit every
+// 6.2 compiler. Both come in through grpc-swift-nio-transport, so keep the older
+// compilers below them here.
+#if !compiler(>=6.2.3)
+package.dependencies += [
+    .package(url: "https://github.com/apple/swift-log.git", "1.12.0"..<"1.17.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", "4.5.0"..<"5.0.0"),
+]
+package.targets.first { $0.name == "UTxORPCClient" }?.dependencies += [
+    .product(name: "Logging", package: "swift-log"),
+    .product(name: "Crypto", package: "swift-crypto"),
+]
+#endif
